@@ -285,7 +285,7 @@ var ESTATUS_SIN_ESTRUCTURA_LABEL = 'Sin estructura';
 // Valor de filtro del estatus de un municipio: el texto real o el centinela.
 function estatusFiltroValor(m) {
     var e = (m.estatus_estructura || '').trim();
-    return e || ESTATUS_SIN_ESTRUCTURA;
+    return e || 'SE';
 }
 
 // Etiqueta visible de un valor de filtro (tags del drawer y chips activos).
@@ -300,16 +300,14 @@ function filterValueLabel(key, val) {
 // existen en los datos + la opcion virtual "Sin estructura" (centinela).
 function estatusFiltroOpciones() {
     var valores = Array.from(new Set(allData.map(function(m) {
-        return (m.estatus_estructura || '').trim();
-    }))).filter(function(v) { return v; }).sort();
-    return valores.concat([ESTATUS_SIN_ESTRUCTURA]);
+        return estatusFiltroValor(m);
+    }))).sort();
+    return valores;
 }
 
 // Mapa valor -> etiqueta visible para el desplegable de estatus.
 function estatusFiltroEtiquetas() {
-    var mapa = {};
-    mapa[ESTATUS_SIN_ESTRUCTURA] = ESTATUS_SIN_ESTRUCTURA_LABEL;
-    return mapa;
+    return {};
 }
 
 // Inicializar filtros (poblar dropdowns)
