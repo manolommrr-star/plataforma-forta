@@ -2228,21 +2228,26 @@ function renderCommentsList(muniNum) {
     var userRol = sess ? String(sess.rol || '').toLowerCase().trim() : 'consulta';
     var allComments = loadComments(muniNum);
 
-    // Filtrar visibles para el usuario actual (sin rechazados)
-    var visibleComments = allComments.filter(function(c) {
+    // Comentarios visibles sin rechazados (para contadores)
+    var visibleCommentsForCount = allComments.filter(function(c) {
         if (c.estado === 'rechazado') return false;
+        return (typeof puedeVerComentario === 'function') ? puedeVerComentario(sess, c) : true;
+    });
+
+    // Todos los comentarios visibles (incluyendo rechazados) para renderizar la lista
+    var visibleCommentsForList = allComments.filter(function(c) {
         return (typeof puedeVerComentario === 'function') ? puedeVerComentario(sess, c) : true;
     });
 
     var isAdmin = (typeof puedeAprobarComentarios === 'function') && puedeAprobarComentarios(userRol);
     var pendingCount = isAdmin ? allComments.filter(function(c) { return c.estado === 'pendiente'; }).length : 0;
 
-    // Actualizar contadores en la UI del hero
+    // Actualizar contadores en la UI del hero (sin rechazados)
     var countLabel = '';
     if (pendingCount > 0) {
-        countLabel = ' (' + visibleComments.length + ' · ' + pendingCount + ' pend.)';
-    } else if (visibleComments.length > 0) {
-        countLabel = ' (' + visibleComments.length + ')';
+        countLabel = ' (' + visibleCommentsForCount.length + ' · ' + pendingCount + ' pend.)';
+    } else if (visibleCommentsForCount.length > 0) {
+        countLabel = ' (' + visibleCommentsForCount.length + ')';
     }
 
     var btnLabel = document.getElementById('btn-comments-label-' + muniNum);
@@ -2250,13 +2255,13 @@ function renderCommentsList(muniNum) {
     var titleEl = document.getElementById('comments-title-' + muniNum);
     if (titleEl) titleEl.innerHTML = '<i data-lucide="message-circle"></i>Notas y comentarios' + countLabel;
 
-    if (!visibleComments.length) {
+    if (!visibleCommentsForList.length) {
         listEl.innerHTML = '<div class="comments-empty">Sin comentarios aún.</div>';
         try { if (typeof lucide !== 'undefined' && lucide && lucide.createIcons) lucide.createIcons(); } catch(e) {}
         return;
     }
 
-    listEl.innerHTML = visibleComments.map(function(c) {
+    listEl.innerHTML = visibleCommentsForList.map(function(c) {
         var inicial = (c.autor || '?').trim().charAt(0).toUpperCase();
         var isEditing = (editingCommentId === c.id);
         var isPending = (c.estado === 'pendiente');
