@@ -1067,6 +1067,7 @@ function openDetail(id, municipioObj, autoOpenComments) {
     var userRol = sess ? String(sess.rol || '').toLowerCase().trim() : 'consulta';
     var allExistingComments = loadComments(muniNum);
     var visibleComments = allExistingComments.filter(function(c) {
+        if (c.estado === 'rechazado') return false;
         return (typeof puedeVerComentario === 'function') ? puedeVerComentario(sess, c) : true;
     });
     var isAdminUser = (typeof puedeAprobarComentarios === 'function') && puedeAprobarComentarios(userRol);
@@ -2139,6 +2140,7 @@ function getMuniCommentStats(muniNum) {
     if (!all || !all.length) return { total: 0, pending: 0, newestTimestamp: 0 };
 
     var visible = all.filter(function(c) {
+        if (c.estado === 'rechazado') return false;
         return (typeof puedeVerComentario === 'function') ? puedeVerComentario(sess, c) : true;
     });
     if (!visible.length) return { total: 0, pending: 0, newestTimestamp: 0 };
@@ -2226,8 +2228,9 @@ function renderCommentsList(muniNum) {
     var userRol = sess ? String(sess.rol || '').toLowerCase().trim() : 'consulta';
     var allComments = loadComments(muniNum);
 
-    // Filtrar visibles para el usuario actual
+    // Filtrar visibles para el usuario actual (sin rechazados)
     var visibleComments = allComments.filter(function(c) {
+        if (c.estado === 'rechazado') return false;
         return (typeof puedeVerComentario === 'function') ? puedeVerComentario(sess, c) : true;
     });
 
