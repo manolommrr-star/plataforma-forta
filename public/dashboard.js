@@ -29,6 +29,57 @@ var fortaScope = null; // numeros de municipio permitidos (null = todos)
 // SUS municipios por fortaScope). El buscador de nombres se oculta.
 var fortaSoloBusquedaGeneral = false;
 
+// ── HISTORIAL DE VISTA DE COMENTARIOS ──
+// Cada usuario tiene su propio historial (clave en localStorage) para que
+// los municipios ya leídos no se queden arriba de la lista para siempre.
+var fortaCommentsVistos = new Set(); // numeros de municipio cuyos comentarios ya fueron vistos
+
+function fortaCommentsVistosKey() {
+    var sess = (typeof fortaGetSession === 'function') ? fortaGetSession() : null;
+    var u = sess ? (sess.usuario || sess.nombre || '') : '';
+    return 'forta_comments_vistos_' + (u || 'anonimo');
+}
+
+function loadCommentsVistos() {
+    try {
+        var raw = localStorage.getItem(fortaCommentsVistosKey());
+        if (raw) {
+            var arr = JSON.parse(raw);
+            if (Array.isArray(arr)) {
+                fortaCommentsVistos = new Set(arr.map(function(n) { return String(n); }));
+            }
+        }
+    } catch(e) {
+        fortaCommentsVistos = new Set();
+    }
+}
+
+function saveCommentsVistos() {
+    try {
+        localStorage.setItem(fortaCommentsVistosKey(), JSON.stringify(Array.from(fortaCommentsVistos)));
+    } catch(e) {}
+}
+
+function isMuniCommentsVisto(muniNum) {
+    return fortaCommentsVistos.has(String(muniNum));
+}
+
+function markMuniCommentsVisto(muniNum) {
+    var k = String(muniNum);
+    if (!fortaCommentsVistos.has(k)) {
+        fortaCommentsVistos.add(k);
+        saveCommentsVistos();
+    }
+}
+
+function unmarkMuniCommentsVisto(muniNum) {
+    var k = String(muniNum);
+    if (fortaCommentsVistos.has(k)) {
+        fortaCommentsVistos.delete(k);
+        saveCommentsVistos();
+    }
+}
+
 function initData(data) {
     if (Array.isArray(fortaScope) && fortaScope.length) {
         var permitidos = {};
@@ -222,6 +273,7 @@ async function loadData() {
     }
 
     initFilters();
+    loadCommentsVistos();
     initFortaComments();
     applyFilters();
 
@@ -481,10 +533,12 @@ function applyFilters() {
         var statsA = (typeof getMuniCommentStats === 'function') ? getMuniCommentStats(numA) : { total: 0, pending: 0, newestTimestamp: 0 };
         var statsB = (typeof getMuniCommentStats === 'function') ? getMuniCommentStats(numB) : { total: 0, pending: 0, newestTimestamp: 0 };
 
-        var hasA = statsA.total > 0 ? 1 : 0;
-        var hasB = statsB.total > 0 ? 1 : 0;
+        // Solo suben a la cima los municipios con comentarios que AÚN NO han sido vistos.
+        // Una vez vistos, vuelven a su lugar (orden alfabético).
+        var hasA = (statsA.total > 0 && !isMuniCommentsVisto(numA)) ? 1 : 0;
+        var hasB = (statsB.total > 0 && !isMuniCommentsVisto(numB)) ? 1 : 0;
 
-        // Municipios con comentarios van primero
+        // Municipios con comentarios pendientes de ver van primero
         if (hasA !== hasB) {
             return hasB - hasA;
         }
@@ -2456,6 +2510,11 @@ function toggleComments(muniNum) {
     var isOpen = panel.classList.toggle('open');
     if (btn) btn.classList.toggle('active', isOpen);
     if (isOpen) {
+        // Al abrir el panel de comentarios, el municipio pasa a estar "visto"
+        // y deja de aparecer arriba de la lista.
+        markMuniCommentsVisto(muniNum);
+        applyFilters();
+
         var lPanel = document.getElementById('localidades-panel-' + muniNum);
         var lBtn   = document.getElementById('btn-loc-' + muniNum);
         if (lPanel && lPanel.classList.contains('open')) {
@@ -2527,6 +2586,10 @@ async function addComment(muniNum) {
     editingCommentId = null;
     renderCommentsList(muniNum);
     updateMuniCardCommentBadge(muniNum);
+
+    // Hay un comentario nuevo por leer: el municipio vuelve a estar "pendiente de ver"
+    // y sube de nuevo a la cima de la lista.
+    unmarkMuniCommentsVisto(muniNum);
     applyFilters();
 
     if (typeof window !== 'undefined' && window.firebaseFirestore) {
