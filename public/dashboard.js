@@ -533,8 +533,16 @@ function applyFilters() {
         var statsA = (typeof getMuniCommentStats === 'function') ? getMuniCommentStats(numA) : { total: 0, pending: 0, newestTimestamp: 0 };
         var statsB = (typeof getMuniCommentStats === 'function') ? getMuniCommentStats(numB) : { total: 0, pending: 0, newestTimestamp: 0 };
 
+        // Municipios con comentarios PENDIENTES DE APROBACION SIEMPRE van primero,
+        // incluso si ya fueron vistos, para evitar perderlos de vista.
+        var hasPendingA = statsA.pending > 0 ? 1 : 0;
+        var hasPendingB = statsB.pending > 0 ? 1 : 0;
+        if (hasPendingA !== hasPendingB) {
+            return hasPendingB - hasPendingA;
+        }
+
         // Solo suben a la cima los municipios con comentarios que AÚN NO han sido vistos.
-        // Una vez vistos, vuelven a su lugar (orden alfabético).
+        // Una vez vistos (y sin pendientes), vuelven a su lugar (orden alfabético).
         var hasA = (statsA.total > 0 && !isMuniCommentsVisto(numA)) ? 1 : 0;
         var hasB = (statsB.total > 0 && !isMuniCommentsVisto(numB)) ? 1 : 0;
 
@@ -545,10 +553,6 @@ function applyFilters() {
 
         // Si ambos tienen comentarios:
         if (hasA && hasB) {
-            // Priorizar pendientes para administradores
-            if (statsA.pending !== statsB.pending) {
-                return statsB.pending - statsA.pending;
-            }
             // Luego el más recientemente comentado primero
             if (statsA.newestTimestamp !== statsB.newestTimestamp) {
                 return statsB.newestTimestamp - statsA.newestTimestamp;
