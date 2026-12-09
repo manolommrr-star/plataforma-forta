@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Firebase Admin - Plataforma Forta</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="app">
+    <!-- Auth Screen -->
+    <div id="auth-screen" class="screen hidden">
+      <div class="auth-container">
+        <div class="auth-card">
+          <div class="auth-header">
+            <svg class="logo" viewBox="0 0 32 32" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <rect width="32" height="32" rx="8" fill="#FF6B35"/>
+              <path d="M8 16L14 22L24 10" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <h1>Firebase Admin</h1>
+            <p class="subtitle">Plataforma Forta - Gestión de Datos</p>
+          </div>
+          <div id="auth-error" class="auth-error hidden"></div>
+          <button id="btn-signin" class="btn btn-primary btn-block">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M18 16.1c-1.7 1.3-3.7 2-6 2-4.4 0-8-3.6-8-8 0-2.4 1.1-4.6 2.9-6.1"/>
+              <path d="M14 9.6V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1"/>
+              <rect x="16" y="5" width="4" height="12" rx="1"/>
+            </svg>
+            Iniciar sesión con Google
+          </button>
+          <p class="auth-hint">Requiere rol de administrador o editor</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main App Screen -->
+    <div id="main-screen" class="screen hidden">
+      <!-- Top Bar -->
+      <header class="top-bar">
+        <div class="top-bar-left">
+          <button id="btn-menu-toggle" class="icon-btn" aria-label="Toggle sidebar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="3" y1="6" x2="21" y2="6"/>
+              <line x1="3" y1="12" x2="21" y2="12"/>
+              <line x1="3" y1="18" x2="21" y2="18"/>
+            </svg>
+          </button>
+          <h1 class="app-title">Firebase Admin</h1>
+        </div>
+        <div class="top-bar-right">
+          <div class="search-container">
+            <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"/>
+              <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+            </svg>
+            <input type="text" id="global-search" placeholder="Buscar colecciones, documentos..." class="search-input">
+          </div>
+          <div id="user-menu" class="user-menu">
+            <button id="btn-user-menu" class="user-menu-trigger" aria-expanded="false">
+              <div id="user-avatar" class="user-avatar"></div>
+              <span id="user-name" class="user-name"></span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="6 9 12 15 18 9"/>
+              </svg>
+            </button>
+            <div id="user-dropdown" class="dropdown hidden">
+              <div class="dropdown-header">
+                <span id="dropdown-email"></span>
+                <span id="dropdown-role" class="badge"></span>
+              </div>
+              <div class="dropdown-divider"></div>
+              <button id="btn-signout" class="dropdown-item">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+                  <polyline points="16 17 21 12 16 7"/>
+                  <line x1="21" y1="12" x2="9" y2="12"/>
+                </svg>
+                Cerrar sesión
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div class="main-container">
+        <!-- Sidebar -->
+        <aside id="sidebar" class="sidebar">
+          <div class="sidebar-section">
+            <h3 class="sidebar-title">Colecciones</h3>
+            <div id="collections-tree" class="collections-tree"></div>
+          </div>
+          <div class="sidebar-section">
+            <h3 class="sidebar-title">Acciones rápidas</h3>
+            <div class="quick-actions">
+              <button id="btn-refresh" class="quick-action-btn" title="Actualizar">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="23 4 23 10 17 10"/>
+                  <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/>
+                </svg>
+                Actualizar
+              </button>
+              <button id="btn-bulk-edit" class="quick-action-btn" title="Edición en masa" disabled>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="3" y="3" width="18" height="18" rx="2"/>
+                  <path d="M9 9h6v6H9z"/>
+                </svg>
+                Edición en masa
+              </button>
+              <button id="btn-audit-log" class="quick-action-btn" title="Ver auditoría">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                  <polyline points="14 2 14 8 20 8"/>
+                  <line x1="16" y1="13" x2="8" y2="13"/>
+                  <line x1="16" y1="17" x2="8" y2="17"/>
+                  <polyline points="10 9 9 9 8 9"/>
+                </svg>
+                Auditoría
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Main Content -->
+        <main id="main-content" class="main-content">
+          <!-- Collection View -->
+          <section id="collection-view" class="content-view">
+            <div class="view-header">
+              <div class="breadcrumb" id="breadcrumb"></div>
+              <div class="view-actions">
+                <select id="page-size" class="select-input" aria-label="Elementos por página">
+                  <option value="25">25 por página</option>
+                  <option value="50">50 por página</option>
+                  <option value="100">100 por página</option>
+                </select>
+                <button id="btn-add-document" class="btn btn-primary" disabled>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="12" y1="5" x2="12" y2="19"/>
+                    <line x1="5" y1="12" x2="19" y2="12"/>
+                  </svg>
+                  Nuevo documento
+                </button>
+              </div>
+            </div>
+            <div class="filters-bar">
+              <div class="filter-group">
+                <label for="field-filter" class="visually-hidden">Filtrar por campo</label>
+                <select id="field-filter" class="select-input">
+                  <option value="">Todos los campos</option>
+                </select>
+              </div>
+              <div class="filter-group">
+                <label for="value-filter" class="visually-hidden">Valor</label>
+                <input type="text" id="value-filter" class="filter-input" placeholder="Buscar valor...">
+              </div>
+              <button id="btn-apply-filters" class="btn btn-secondary">Aplicar</button>
+              <button id="btn-clear-filters" class="btn btn-ghost">Limpiar</button>
+            </div>
+            <div id="documents-table-container" class="table-container">
+              <table id="documents-table" class="data-table">
+                <thead>
+                  <tr>
+                    <th width="40"><input type="checkbox" id="select-all-docs" class="checkbox"></th>
+                    <th>ID Documento</th>
+                    <th id="dynamic-headers"></th>
+                    <th width="120">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody id="documents-tbody"></tbody>
+              </table>
+            </div>
+            <div id="pagination" class="pagination hidden">
+              <button id="btn-prev-page" class="btn btn-ghost" disabled>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="15 18 9 12 15 6"/>
+                </svg>
+              </button>
+              <span id="page-info" class="page-info"></span>
+              <button id="btn-next-page" class="btn btn-ghost" disabled>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="9 18 15 12 9 6"/>
+                </svg>
+              </button>
+            </div>
+            <div id="empty-state" class="empty-state hidden">
+              <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M21 13V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6"/>
+                <polyline points="17 3 22 3 22 8"/>
+                <line x1="12" y1="19" x2="12" y2="9"/>
+              </svg>
+              <h3>No hay documentos</h3>
+              <p>Esta colección está vacía o no coincide con los filtros</p>
+            </div>
+          </section>
+
+          <!-- Document Editor View -->
+          <section id="editor-view" class="content-view hidden">
+            <div class="view-header">
+              <div class="breadcrumb" id="editor-breadcrumb"></div>
+              <div class="view-actions">
+                <span id="doc-status" class="badge hidden"></span>
+                <button id="btn-back-collection" class="btn btn-secondary">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <line x1="19" y1="12" x2="5" y2="12"/>
+                    <polyline points="12 19 5 12 12 5"/>
+                  </svg>
+                  Volver
+                </button>
+                <button id="btn-save-document" class="btn btn-primary" disabled>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+                    <polyline points="17 21 17 13 7 13 7 21"/>
+                    <polyline points="7 3 7 8 15 8"/>
+                  </svg>
+                  Guardar cambios
+                </button>
+              </div>
+            </div>
+            <div id="editor-form" class="editor-form"></div>
+          </section>
+
+          <!-- Audit Log View -->
+          <section id="audit-view" class="content-view hidden">
+            <div class="view-header">
+              <h2>Registro de Auditoría</h2>
+              <div class="view-actions">
+                <button id="btn-export-audit" class="btn btn-secondary">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                    <polyline points="7 10 12 15 17 10"/>
+                    <line x1="12" y1="15" x2="12" y2="3"/>
+                  </svg>
+                  Exportar CSV
+                </button>
+              </div>
+            </div>
+            <div class="filters-bar">
+              <div class="filter-group">
+                <select id="audit-collection-filter" class="select-input">
+                  <option value="">Todas las colecciones</option>
+                </select>
+              </div>
+              <div class="filter-group">
+                <select id="audit-action-filter" class="select-input">
+                  <option value="">Todas las acciones</option>
+                  <option value="create">Crear</option>
+                  <option value="update">Actualizar</option>
+                  <option value="delete">Eliminar</option>
+                  <option value="bulk_update">Edición en masa</option>
+                </select>
+              </div>
+              <div class="filter-group">
+                <input type="date" id="audit-date-from" class="filter-input">
+                <span>a</span>
+                <input type="date" id="audit-date-to" class="filter-input">
+              </div>
+              <button id="btn-apply-audit-filters" class="btn btn-secondary">Filtrar</button>
+            </div>
+            <div class="table-container">
+              <table id="audit-table" class="data-table">
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Usuario</th>
+                    <th>Acción</th>
+                    <th>Colección</th>
+                    <th>Documento</th>
+                    <th>Campo</th>
+                    <th>Valor anterior</th>
+                    <th>Valor nuevo</th>
+                  </tr>
+                </thead>
+                <tbody id="audit-tbody"></tbody>
+              </table>
+            </div>
+            <div id="audit-pagination" class="pagination hidden">
+              <button id="btn-audit-prev" class="btn btn-ghost" disabled>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="15 18 9 12 15 6"/>
+                </svg>
+              </button>
+              <span id="audit-page-info" class="page-info"></span>
+              <button id="btn-audit-next" class="btn btn-ghost" disabled>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <polyline points="9 18 15 12 9 6"/>
+                </svg>
+              </button>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <!-- Modals -->
+    <div id="modal-overlay" class="modal-overlay hidden"></div>
+
+    <!-- Confirm Modal -->
+    <div id="confirm-modal" class="modal hidden">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h3 id="confirm-title"></h3>
+          <button class="modal-close" aria-label="Cerrar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+        <p id="confirm-message"></p>
+        <div class="modal-footer">
+          <button id="confirm-cancel" class="btn btn-secondary">Cancelar</button>
+          <button id="confirm-ok" class="btn btn-danger">Confirmar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Field Editor Modal -->
+    <div id="field-editor-modal" class="modal hidden">
+      <div class="modal-content modal-large">
+        <div class="modal-header">
+          <h3 id="field-editor-title"></h3>
+          <button class="modal-close" aria-label="Cerrar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+        <div id="field-editor-body" class="field-editor-body"></div>
+        <div class="modal-footer">
+          <button id="field-editor-cancel" class="btn btn-secondary">Cancelar</button>
+          <button id="field-editor-save" class="btn btn-primary" disabled>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/>
+            </svg>
+            Guardar
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Bulk Edit Modal -->
+    <div id="bulk-edit-modal" class="modal hidden">
+      <div class="modal-content modal-large">
+        <div class="modal-header">
+          <h3>Edición en masa</h3>
+          <button class="modal-close" aria-label="Cerrar">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18"/>
+              <line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+        </div>
+        <div class="bulk-edit-body">
+          <div class="bulk-edit-step" id="bulk-step-1">
+            <h4>1. Seleccionar operación</h4>
+            <div class="radio-group">
+              <label class="radio-label">
+                <input type="radio" name="bulk-operation" value="set" checked>
+                <span class="radio-custom"></span>
+                <strong>Establecer valor</strong> - Sobrescribe el campo
+              </label>
+              <label class="radio-label">
+                <input type="radio" name="bulk-operation" value="increment">
+                <span class="radio-custom"></span>
+                <strong>Incrementar</strong> - Suma al valor numérico actual
+              </label>
+              <label class="radio-label">
+                <input type="radio" name="bulk-operation" value="delete">
+                <span class="radio-custom"></span>
+                <strong>Eliminar campo</strong> - Quita el campo del documento
+              </label>
+              <label class="radio-label">
+                <input type="radio" name="bulk-operation" value="arrayUnion">
+                <span class="radio-custom"></span>
+                <strong>Añadir a array</strong> - Agrega elementos únicos
+              </label>
+              <label class="radio-label">
+                <input type="radio" name="bulk-operation" value="arrayRemove">
+                <span class="radio-custom"></span>
+                <strong>Quitar de array</strong> - Elimina elementos
+              </label>
+            </div>
+            <button id="bulk-next" class="btn btn-primary">Siguiente</button>
+          </div>
+          <div class="bulk-edit-step hidden" id="bulk-step-2">
+            <h4>2. Configurar campo y valor</h4>
+            <div class="form-group">
+              <label for="bulk-field-path">Ruta del campo (dot notation)</label>
+              <input type="text" id="bulk-field-path" class="form-input" placeholder="ej: profile.displayName, metadata.count">
+            </div>
+            <div class="form-group" id="bulk-value-group">
+              <label for="bulk-value">Nuevo valor</label>
+              <input type="text" id="bulk-value" class="form-input" placeholder="Valor a establecer">
+            </div>
+            <div class="form-group hidden" id="bulk-increment-group">
+              <label for="bulk-increment">Incremento</label>
+              <input type="number" id="bulk-increment" class="form-input" value="1" step="1">
+            </div>
+            <button id="bulk-prev" class="btn btn-secondary">Atrás</button>
+            <button id="bulk-preview" class="btn btn-primary">Vista previa</button>
+          </div>
+          <div class="bulk-edit-step hidden" id="bulk-step-3">
+            <h4>3. Vista previa de cambios</h4>
+            <div id="bulk-preview-container" class="bulk-preview-container"></div>
+            <div class="bulk-preview-summary">
+              <span id="bulk-affected-count" class="badge badge-info"></span>
+              <span id="bulk-warning" class="text-warning hidden"></span>
+            </div>
+            <button id="bulk-back" class="btn btn-secondary">Atrás</button>
+            <button id="bulk-execute" class="btn btn-danger">Ejecutar cambios</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast Container -->
+    <div id="toast-container" class="toast-container"></div>
+
+    <!-- Loading Overlay -->
+    <div id="loading-overlay" class="loading-overlay hidden">
+      <div class="loading-spinner"></div>
+      <p id="loading-text">Cargando...</p>
+    </div>
+  </div>
+
+  <!-- Firebase SDKs -->
+  <script type="module">
+    import { initializeApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+    import { getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+    import { getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField, increment, arrayUnion, arrayRemove, query, where, orderBy, limit, startAfter, endBefore, writeBatch, runTransaction, onSnapshot, Timestamp, FieldPath } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+    import { getFunctions, httpsCallable } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js';
+
+    window.firebase = { initializeApp, getAuth, signInWithPopup, GoogleAuthProvider, signOut, onAuthStateChanged, getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField, increment, arrayUnion, arrayRemove, query, where, orderBy, limit, startAfter, endBefore, writeBatch, runTransaction, onSnapshot, Timestamp, FieldPath, getFunctions, httpsCallable };
+  </script>
+
+  <script type="module" src="firebase-config.js"></script>
+  <script type="module" src="schemas.js"></script>
+  <script type="module" src="auth.js"></script>
+  <script type="module" src="collections.js"></script>
+  <script type="module" src="editor.js"></script>
+  <script type="module" src="audit.js"></script>
+  <script type="module" src="ui.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
