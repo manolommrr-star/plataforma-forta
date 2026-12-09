@@ -1,0 +1,28 @@
+{
+  "name": "plataforma-forta-main",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "backup:votaciones": "node scripts/backup-municipios-votaciones.js",
+    "clean:votaciones": "node scripts/clean-municipios-votaciones.js",
+    "import:excel": "node scripts/import-from-excel.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/manolommrr-star/plataforma-forta-test.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/manolommrr-star/plataforma-forta-test/issues"
+  },
+  "homepage": "https://github.com/manolommrr-star/plataforma-forta-test#readme",
+  "dependencies": {
+    "firebase-admin": "^12.0.0",
+    "glob": "^10.5.0",
+    "xlsx": "^0.18.5"
+  }
+}

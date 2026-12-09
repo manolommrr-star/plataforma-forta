@@ -1,5 +1,5 @@
 # ── Credenciales Firebase (NUNCA subir) ────────────────────────────────────
-serviceAccountKey.json
+service-account-key.json
 plataforma-firebase-adminsdk-*.json
 public/firebase-config.js
 
@@ -15,7 +15,12 @@ src/
 *.pdf
 
 # ── Scripts y utilidades locales ───────────────────────────────────────────
-scripts/
+scripts/*.js
+!scripts/backup-municipios-votaciones.js
+!scripts/clean-municipios-votaciones.js
+!scripts/import-from-excel.js
+!scripts/restore-votaciones.js
+!scripts/restore-votaciones-from-backup.js
 actualizar_numero_municipio.js
 check_firebase.js
 firebase-rules.rules
@@ -24,4 +29,3 @@ firebase-rules.rules
 node_modules/
 npm-debug.log*
 package-lock.json
-package*.json

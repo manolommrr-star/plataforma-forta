@@ -1,7 +1,7 @@
 /* ==========================================================================
    Dashboard.js — Panel de Fortalecimiento Interno
    Todas las funciones interactivas del dashboard.
-   Los datos se cargan SOLO desde data/municipios.json via fetch.
+   Datos: municipios_info + municipios_votaciones + municipios_contactos + usuarios desde Firestore
    Build: 2b01d28 — 2026-11-25
    ========================================================================== */
 
@@ -21,7 +21,7 @@ function setSubtitle(text) {
     if (el) el.textContent = text;
 }
 
-// Cargar datos SOLO desde data/municipios.json via fetch.
+// Cargar datos desde Firestore (municipios_info + municipios_votaciones + municipios_contactos + usuarios).
 // Requiere servirse por http(s) (ej. npx serve .). No funciona con file:// por CORS.
 // Rol coordinador: solo ve los municipios de su zona (lista en la sesión).
 var fortaScope = null; // numeros de municipio permitidos (null = todos)
@@ -142,78 +142,50 @@ function municipioEnCoordinadoresSeleccionados(m, seleccionados) {
 async function loadData() {
     setSubtitle('Cargando municipios...');
     var munisData = [];
-    var origen = 'Firestore';
 
-    // 1. Intentar cargar desde Firestore con timeout si esta disponible
-    if (typeof window !== 'undefined' && window.firebaseFirestore) {
-        try {
-            var firestorePromise = (async function() {
-                var [infoSnap, votSnap, contSnap] = await Promise.all([
-                    window.firebaseFirestore.collection('municipios_info').get(),
-                    window.firebaseFirestore.collection('municipios_votaciones').get(),
-                    window.firebaseFirestore.collection('municipios_contactos').get()
-                ]);
-                var infoMap = {};
-                infoSnap.forEach(function(doc) { infoMap[doc.id] = doc.data(); });
-                var votMap = {};
-                votSnap.forEach(function(doc) { votMap[doc.id] = doc.data(); });
-                var contMap = {};
-                contSnap.forEach(function(doc) { contMap[doc.id] = doc.data(); });
-
-                var list = [];
-                Object.keys(infoMap).forEach(function(id) {
-                    var m = Object.assign({}, infoMap[id]);
-                    if (votMap[id]) Object.assign(m, votMap[id]);
-                    if (contMap[id]) Object.assign(m, contMap[id]);
-                    if (!m['numero de municipio']) m['numero de municipio'] = Number(id) || null;
-                    if (!m.municipio) m.municipio = id;
-                    list.push(m);
-                });
-                return list;
-            })();
-
-            var timeoutPromise = new Promise(function(_, reject) {
-                setTimeout(function() { reject(new Error('TIMEOUT_FIRESTORE')); }, 5000);
-            });
-
-            munisData = await Promise.race([firestorePromise, timeoutPromise]);
-            console.log('Municipios cargados desde Firestore (info+votaciones+contactos) (' + munisData.length + ')');
-        } catch (err) {
-            console.warn('No se pudo obtener municipios de Firestore (' + (err.message || err) + '). Activando respaldo local...');
-            munisData = [];
-        }
+    // Cargar desde Firestore (requerido)
+    if (typeof window === 'undefined' || !window.firebaseFirestore) {
+        setSubtitle('ERROR: Firebase no inicializado. Verifique la configuración.');
+        console.error('Firebase Firestore no disponible');
+        return;
     }
 
-    // 2. Fallback automatico a JSONs locales
-    if (!munisData || !munisData.length) {
-        origen = 'JSON local (info+votaciones+contactos)';
-        try {
-            var [infoRes, votRes, contRes] = await Promise.all([
-                fetch('data/municipios_info.json', { cache: 'no-store' }),
-                fetch('data/municipios_votaciones.json', { cache: 'no-store' }),
-                fetch('data/municipios_contactos.json', { cache: 'no-store' })
+    try {
+        var firestorePromise = (async function() {
+            var [infoSnap, votSnap, contSnap] = await Promise.all([
+                window.firebaseFirestore.collection('municipios_info').get(),
+                window.firebaseFirestore.collection('municipios_votaciones').get(),
+                window.firebaseFirestore.collection('municipios_contactos').get()
             ]);
-            if (!infoRes.ok) throw new Error('HTTP ' + infoRes.status);
-            var infoData = await infoRes.json();
-            var votData = votRes.ok ? await votRes.json() : {};
-            var contData = contRes.ok ? await contRes.json() : {};
+            var infoMap = {};
+            infoSnap.forEach(function(doc) { infoMap[doc.id] = doc.data(); });
+            var votMap = {};
+            votSnap.forEach(function(doc) { votMap[doc.id] = doc.data(); });
+            var contMap = {};
+            contSnap.forEach(function(doc) { contMap[doc.id] = doc.data(); });
 
             var list = [];
-            Object.keys(infoData).forEach(function(id) {
-                var m = Object.assign({}, infoData[id]);
-                if (votData[id]) Object.assign(m, votData[id]);
-                if (contData[id]) Object.assign(m, contData[id]);
+            Object.keys(infoMap).forEach(function(id) {
+                var m = Object.assign({}, infoMap[id]);
+                if (votMap[id]) Object.assign(m, votMap[id]);
+                if (contMap[id]) Object.assign(m, contMap[id]);
                 if (!m['numero de municipio']) m['numero de municipio'] = Number(id) || null;
                 if (!m.municipio) m.municipio = id;
                 list.push(m);
             });
-            munisData = list;
-            console.log('Municipios cargados desde JSON local (' + munisData.length + ')');
-        } catch (err) {
-            console.error('Error cargando municipios desde respaldo local:', err);
-            setSubtitle('ERROR al cargar municipios.');
-            return;
-        }
+            return list;
+        })();
+
+        var timeoutPromise = new Promise(function(_, reject) {
+            setTimeout(function() { reject(new Error('TIMEOUT_FIRESTORE')); }, 10000);
+        });
+
+        munisData = await Promise.race([firestorePromise, timeoutPromise]);
+        console.log('Municipios cargados desde Firestore (info+votaciones+contactos) (' + munisData.length + ')');
+    } catch (err) {
+        console.error('Error cargando municipios de Firestore:', err);
+        setSubtitle('ERROR al cargar municipios de Firestore: ' + (err.message || err));
+        return;
     }
 
     // Normalizar numero de municipio como número en todos los registros
@@ -228,25 +200,6 @@ async function loadData() {
             m['numero de municipio'] = idx + 1;
         }
     });
-
-    // Enriquecer con contactos solo si no vino de Firestore (fallback local)
-    if (!window.firebaseFirestore) {
-    try {
-        var cRes = await fetch("data/municipios_contactos.json", { cache: "no-store" });
-        if (cRes.ok) {
-            var cData = await cRes.json();
-            var byNum = {};
-            (cData || []).forEach(function(c) { byNum[c["numero de municipio"]] = c; });
-            munisData.forEach(function(m) {
-                var c = byNum[m["numero de municipio"]];
-                if (c) {
-                    if (Array.isArray(c.sindicos)) m.sindicos = c.sindicos;
-                    if (Array.isArray(c.regidores)) m.regidores = c.regidores;
-                }
-            });
-        }
-    } catch (e) { console.warn("No se pudieron cargar contactos:", e); }
-    }
 
     if (Array.isArray(fortaScope) && fortaScope.length) {
         var permitidos = {};
@@ -268,7 +221,7 @@ async function loadData() {
     setSubtitle(allData.length + ' municipios cargados · Plataforma Forta 2026');
     var badge = document.querySelector('.data-source-badge');
     if (badge) {
-        badge.innerHTML = '<i data-lucide="database"></i> ' + origen;
+        badge.innerHTML = '<i data-lucide="database"></i> Firestore';
         try { if (window.lucide) lucide.createIcons(); } catch (e) {}
     }
 
@@ -279,7 +232,7 @@ async function loadData() {
 
     // 3. Cargar datos de usuarios para coordinadores (zona + compartidos)
     var usersData = { usuarios: [] };
-    if (typeof window !== 'undefined' && window.firebaseFirestore && origen.indexOf('Firestore') !== -1) {
+    if (typeof window !== 'undefined' && window.firebaseFirestore) {
         try {
             var usersSnapshot = await window.firebaseFirestore.collection('usuarios').get();
             usersSnapshot.forEach(function(doc) {
@@ -289,19 +242,7 @@ async function loadData() {
             });
             buildCoordinatorScopeMap(usersData);
         } catch (uerr) {
-            console.warn('Fallback a usuarios.json para coordinadores...');
-        }
-    }
-
-    if (!usersData.usuarios || !usersData.usuarios.length) {
-        try {
-            var ures = await fetch('data/usuarios.json', { cache: 'no-store' });
-            if (ures.ok) {
-                usersData = await ures.json();
-                buildCoordinatorScopeMap(usersData);
-            }
-        } catch (e) {
-            console.warn('No se pudo cargar data/usuarios.json:', e);
+            console.warn('Error cargando usuarios de Firestore:', uerr);
         }
     }
 }
