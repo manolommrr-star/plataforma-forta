@@ -544,17 +544,29 @@ function estatusClass(v) {
 }
 // Clave corta para la tarjeta (el nombre completo va en el titulo y el detalle)
 var ESTATUS_CORTO = [
-    ['directivo',    'CDM'],
-    ['delegacion',   'DM'],
-    ['organizadora', 'CO']
+    ['directivo',      'CDM'],
+    ['delegacion',     'DM'],
+    ['organizadora',   'CO'],
+    ['sin estructura', 'SE']
 ];
 function estatusShort(v) {
     var s = normText(v || '');
     if (!s) return 'Sin estatus';
+    if (s === 'se') return 'SE';
     for (var i = 0; i < ESTATUS_CORTO.length; i++) {
         if (s.indexOf(ESTATUS_CORTO[i][0]) >= 0) return ESTATUS_CORTO[i][1];
     }
     return String(v).trim();
+}
+function estatusFull(v) {
+    var raw = String(v || '').trim();
+    if (!raw) return '';
+    if (normText(raw) === 'se') return 'SE · Sin Estructura';
+    var short = estatusShort(raw);
+    return short !== raw ? short + ' · ' + raw : raw;
+}
+function isSinEstructura(v) {
+    return estatusShort(v) === 'SE';
 }
 
 // En data/municipios.json los porcentajes ya vienen SIEMPRE en porcentaje real
@@ -817,12 +829,13 @@ function renderList() {
             card.setAttribute('data-muni-num', muniNum);
 
             var pillHtml = getMuniCardCommentPillHtml(muniNum);
+            var estTitle = normText(est) === 'se' ? 'Sin estructura' : (est || 'Sin estatus de estructura');
 
             card.innerHTML =
                 '<div class="muni-card__head">' +
                     '<span class="muni-card__name">' + escapeHtml(m.municipio || 'Sin nombre') + '</span>' +
                     pillHtml +
-                    '<span class="muni-card__badge ' + estatusClass(est) + '" title="' + escapeHtml(est || 'Sin estatus de estructura') + '">' + escapeHtml(estatusShort(est)) + '</span>' +
+                    '<span class="muni-card__badge ' + estatusClass(est) + '" title="' + escapeHtml(estTitle) + '">' + escapeHtml(estatusShort(est)) + '</span>' +
                 '</div>' +
                 '<div class="muni-card__districts">DL: <em>' + escapeHtml(m.distrito_local || '\u2014') + '</em> &nbsp;·&nbsp; DF: <em>' + escapeHtml(m.distrito_federal || '\u2014') + '</em></div>';
             card.addEventListener('click', function() { openDetail(m['numero de municipio'], m); });
@@ -989,7 +1002,7 @@ function openDetail(id, municipioObj, autoOpenComments) {
         html += '<div class="detail-title">' + escapeHtml(m.municipio || 'Sin nombre') + '</div>';
     html += '<div class="detail-sub">';
     if (est) {
-        html += '<span class="hero-status-badge ' + estBadgeCls + '">' + escapeHtml(est === 'SE' ? 'SE · Sin Estructura' : (estatusShort(est) !== String(est).trim() ? estatusShort(est) + ' · ' + est : est)) + '</span>';
+        html += '<span class="hero-status-badge ' + estBadgeCls + '">' + escapeHtml(estatusFull(est)) + '</span>';
     } else {
         html += '<span style="opacity:.7">Sin estatus de estructura</span>';
     }
@@ -1155,15 +1168,18 @@ function openDetail(id, municipioObj, autoOpenComments) {
     var consejero = m.consejero_estatal || '';
     html += '<div class="detail-section ds-org">';
     html += secHeader('network', 'si-org', 'Organización partidista', null);
-    // 2a) Contactos: Presidente y Secretario
+    // 2a) Contactos: Presidente y Secretario (si está sin estructura, se muestran vacíos)
+    var ocultarDirigentes = isSinEstructura(est);
+    var presNom0 = ocultarDirigentes ? '' : (m.presidente_estructura || '');
+    var secNom0  = ocultarDirigentes ? '' : (m.secretario_general || '');
     html += '<div class="contact-list sec-contacts">';
-    html += contactRow('Presidente de estructura', m.presidente_estructura || '', '', presTel0);
-    html += contactRow('Secretario general', m.secretario_general || '', '', secTel0);
+    html += contactRow('Presidente de estructura', presNom0, '', ocultarDirigentes ? '' : presTel0);
+    html += contactRow('Secretario general', secNom0, '', ocultarDirigentes ? '' : secTel0);
     html += '</div>';
     // 2b) Info general
     html += '<div class="info-list sec-info">';
     html += infoRow('user-round-cog', 'ii-green', 'Coordinador de zona', nameCase(m.coordinador_zona) || null, false, true);
-    html += infoRow('shield-check', 'ii-blue', 'Estatus de estructura', est ? (est === 'SE' ? 'SE · Sin Estructura' : (estatusShort(est) !== String(est).trim() ? estatusShort(est) + ' · ' + est : est)) : null, false, true);
+    html += infoRow('shield-check', 'ii-blue', 'Estatus de estructura', est ? estatusFull(est) : null, false, true);
     html += infoRow('calendar-check', 'ii-teal', 'Vigencia de la estructura', vigenciaFmt || null, false, true);
     html += infoRow('target', 'ii-amber', 'Meta soldados dic (2026)', m.soldados != null ? formatNum(m.soldados) : null, m.soldados != null, true);
     html += infoRow('users-round', 'ii-purple', 'Meta afiliados dic (2026)', m.meta_afiliados != null ? formatNum(m.meta_afiliados) : null, m.meta_afiliados != null, true);
