@@ -565,9 +565,6 @@ function estatusFull(v) {
     var short = estatusShort(raw);
     return short !== raw ? short + ' · ' + raw : raw;
 }
-function isSinEstructura(v) {
-    return estatusShort(v) === 'SE';
-}
 
 // En data/municipios.json los porcentajes ya vienen SIEMPRE en porcentaje real
 // (0-100): build-data.js decide la unidad de cada numero leyendo el formato de la
@@ -1168,13 +1165,10 @@ function openDetail(id, municipioObj, autoOpenComments) {
     var consejero = m.consejero_estatal || '';
     html += '<div class="detail-section ds-org">';
     html += secHeader('network', 'si-org', 'Organización partidista', null);
-    // 2a) Contactos: Presidente y Secretario (si está sin estructura, se muestran vacíos)
-    var ocultarDirigentes = isSinEstructura(est);
-    var presNom0 = ocultarDirigentes ? '' : (m.presidente_estructura || '');
-    var secNom0  = ocultarDirigentes ? '' : (m.secretario_general || '');
+    // 2a) Contactos: Presidente y Secretario
     html += '<div class="contact-list sec-contacts">';
-    html += contactRow('Presidente de estructura', presNom0, '', ocultarDirigentes ? '' : presTel0);
-    html += contactRow('Secretario general', secNom0, '', ocultarDirigentes ? '' : secTel0);
+    html += contactRow('Presidente de estructura', m.presidente_estructura || '', '', presTel0);
+    html += contactRow('Secretario general', m.secretario_general || '', '', secTel0);
     html += '</div>';
     // 2b) Info general
     html += '<div class="info-list sec-info">';
