@@ -30,54 +30,67 @@ var fortaScope = null; // numeros de municipio permitidos (null = todos)
 var fortaSoloBusquedaGeneral = false;
 
 // ── HISTORIAL DE VISTA DE COMENTARIOS ──
-// Cada usuario tiene su propio historial (clave en localStorage) para que
-// los municipios ya leídos no se queden arriba de la lista para siempre.
-var fortaCommentsVistos = new Set(); // numeros de municipio cuyos comentarios ya fueron vistos
+// Se guarda por usuario en Firestore (comentarios_vistos/{usuario}), así que
+// sobrevive a recargas y es el mismo en todos los dispositivos del usuario.
+// Por municipio se guarda la marca de tiempo del comentario más reciente ya
+// visto: si llega uno posterior, el municipio vuelve a estar pendiente de ver.
+var FORTA_VISTOS_COLLECTION = 'comentarios_vistos';
+var fortaCommentsVistos = {}; // { numero de municipio: timestamp visto }
+var fortaCommentsVistosInit = false;
 
-function fortaCommentsVistosKey() {
+function fortaCommentsVistosUsuario() {
     var sess = (typeof fortaGetSession === 'function') ? fortaGetSession() : null;
-    var u = sess ? (sess.usuario || sess.nombre || '') : '';
-    return 'forta_comments_vistos_' + (u || 'anonimo');
+    return sess ? String(sess.usuario || '').toLowerCase().trim() : '';
 }
 
-function loadCommentsVistos() {
-    try {
-        var raw = localStorage.getItem(fortaCommentsVistosKey());
-        if (raw) {
-            var arr = JSON.parse(raw);
-            if (Array.isArray(arr)) {
-                fortaCommentsVistos = new Set(arr.map(function(n) { return String(n); }));
+function fortaCommentsVistosRef() {
+    var u = fortaCommentsVistosUsuario();
+    if (!u || typeof window === 'undefined' || !window.firebaseFirestore) return null;
+    // encodeURIComponent: un id de documento no puede contener "/"
+    return window.firebaseFirestore.collection(FORTA_VISTOS_COLLECTION).doc(encodeURIComponent(u));
+}
+
+// Carga el historial del usuario y lo mantiene sincronizado en tiempo real.
+function initCommentsVistos() {
+    if (fortaCommentsVistosInit) return;
+    var ref = fortaCommentsVistosRef();
+    if (!ref) return;
+    fortaCommentsVistosInit = true;
+    ref.onSnapshot(function(doc) {
+        var nube = (doc.exists && doc.data().vistos) || {};
+        var cambio = false;
+        Object.keys(nube).forEach(function(k) {
+            var ts = Number(nube[k]) || 0;
+            if (ts > (fortaCommentsVistos[k] || 0)) {
+                fortaCommentsVistos[k] = ts;
+                cambio = true;
             }
-        }
-    } catch(e) {
-        fortaCommentsVistos = new Set();
-    }
+        });
+        if (cambio) applyFilters();
+    }, function(err) {
+        console.error('No se pudo leer el historial de comentarios vistos:', err);
+    });
 }
 
-function saveCommentsVistos() {
-    try {
-        localStorage.setItem(fortaCommentsVistosKey(), JSON.stringify(Array.from(fortaCommentsVistos)));
-    } catch(e) {}
-}
-
-function isMuniCommentsVisto(muniNum) {
-    return fortaCommentsVistos.has(String(muniNum));
+function isMuniCommentsVisto(muniNum, stats) {
+    return (fortaCommentsVistos[String(muniNum)] || 0) >= stats.newestActivity;
 }
 
 function markMuniCommentsVisto(muniNum) {
     var k = String(muniNum);
-    if (!fortaCommentsVistos.has(k)) {
-        fortaCommentsVistos.add(k);
-        saveCommentsVistos();
-    }
-}
+    var ts = getMuniCommentStats(muniNum).newestActivity;
+    if (!ts || ts <= (fortaCommentsVistos[k] || 0)) return;
+    fortaCommentsVistos[k] = ts;
 
-function unmarkMuniCommentsVisto(muniNum) {
-    var k = String(muniNum);
-    if (fortaCommentsVistos.has(k)) {
-        fortaCommentsVistos.delete(k);
-        saveCommentsVistos();
-    }
+    var ref = fortaCommentsVistosRef();
+    if (!ref) return;
+    var vistos = {};
+    vistos[k] = ts;
+    // merge: solo toca este municipio, sin pisar lo marcado en otro dispositivo
+    ref.set({ usuario: fortaCommentsVistosUsuario(), vistos: vistos }, { merge: true }).catch(function(err) {
+        console.error('No se pudo guardar el historial de comentarios vistos:', err);
+        showToast('No se pudo guardar el comentario como visto.', 'error');
+    });
 }
 
 function initData(data) {
@@ -226,7 +239,7 @@ async function loadData() {
     }
 
     initFilters();
-    loadCommentsVistos();
+    initCommentsVistos();
     initFortaComments();
     applyFilters();
 
@@ -471,8 +484,8 @@ function applyFilters() {
     filteredData.sort(function(a, b) {
         var numA = a['numero de municipio'];
         var numB = b['numero de municipio'];
-        var statsA = (typeof getMuniCommentStats === 'function') ? getMuniCommentStats(numA) : { total: 0, pending: 0, newestTimestamp: 0 };
-        var statsB = (typeof getMuniCommentStats === 'function') ? getMuniCommentStats(numB) : { total: 0, pending: 0, newestTimestamp: 0 };
+        var statsA = (typeof getMuniCommentStats === 'function') ? getMuniCommentStats(numA) : { total: 0, pending: 0, newestTimestamp: 0, newestActivity: 0 };
+        var statsB = (typeof getMuniCommentStats === 'function') ? getMuniCommentStats(numB) : { total: 0, pending: 0, newestTimestamp: 0, newestActivity: 0 };
 
         // Municipios con comentarios PENDIENTES DE APROBACION SIEMPRE van primero,
         // incluso si ya fueron vistos, para evitar perderlos de vista.
@@ -484,8 +497,8 @@ function applyFilters() {
 
         // Solo suben a la cima los municipios con comentarios que AÚN NO han sido vistos.
         // Una vez vistos (y sin pendientes), vuelven a su lugar (orden alfabético).
-        var hasA = (statsA.total > 0 && !isMuniCommentsVisto(numA)) ? 1 : 0;
-        var hasB = (statsB.total > 0 && !isMuniCommentsVisto(numB)) ? 1 : 0;
+        var hasA = (statsA.total > 0 && !isMuniCommentsVisto(numA, statsA)) ? 1 : 0;
+        var hasB = (statsB.total > 0 && !isMuniCommentsVisto(numB, statsB)) ? 1 : 0;
 
         // Municipios con comentarios pendientes de ver van primero
         if (hasA !== hasB) {
@@ -2088,28 +2101,31 @@ function initFortaComments() {
 function getMuniCommentStats(muniNum) {
     var sess = (typeof fortaGetSession === 'function') ? fortaGetSession() : null;
     var all = loadComments(muniNum);
-    if (!all || !all.length) return { total: 0, pending: 0, newestTimestamp: 0 };
+    if (!all || !all.length) return { total: 0, pending: 0, newestTimestamp: 0, newestActivity: 0 };
 
     var visible = all.filter(function(c) {
         if (c.estado === 'rechazado') return false;
         return (typeof puedeVerComentario === 'function') ? puedeVerComentario(sess, c) : true;
     });
-    if (!visible.length) return { total: 0, pending: 0, newestTimestamp: 0 };
+    if (!visible.length) return { total: 0, pending: 0, newestTimestamp: 0, newestActivity: 0 };
 
     var userRol = sess ? String(sess.rol || '').toLowerCase().trim() : 'consulta';
     var isAdmin = (typeof puedeAprobarComentarios === 'function') && puedeAprobarComentarios(userRol);
     var pendingCount = isAdmin ? all.filter(function(c) { return c.estado === 'pendiente'; }).length : 0;
 
     var newest = 0;
+    var newestActivity = 0; // incluye la aprobación: ahí se vuelve visible para los demás
     visible.forEach(function(c) {
         var t = c.timestamp || 0;
         if (t > newest) newest = t;
+        newestActivity = Math.max(newestActivity, t, c.aprobado_timestamp || 0);
     });
 
     return {
         total: visible.length,
         pending: pendingCount,
-        newestTimestamp: newest
+        newestTimestamp: newest,
+        newestActivity: newestActivity
     };
 }
 
@@ -2363,6 +2379,8 @@ async function approveComment(muniNum, id) {
     target.estado = 'aprobado';
     target.aprobado_por = sess ? (sess.usuario || sess.nombre || 'admin') : 'admin';
     target.fecha_aprobacion = fechaStr;
+    target.aprobado_timestamp = ahora.getTime();
+    markMuniCommentsVisto(muniNum); // quien aprueba ya lo leyó
 
     saveCommentsToStorage(muniNum, list);
     renderCommentsList(muniNum);
@@ -2374,7 +2392,8 @@ async function approveComment(muniNum, id) {
             await window.firebaseFirestore.collection('comentarios').doc(id).update({
                 estado: 'aprobado',
                 aprobado_por: target.aprobado_por,
-                fecha_aprobacion: fechaStr
+                fecha_aprobacion: fechaStr,
+                aprobado_timestamp: target.aprobado_timestamp
             });
         } catch(err) {
             console.warn('Error al actualizar aprobación en Firestore:', err);
@@ -2550,9 +2569,8 @@ async function addComment(muniNum) {
     renderCommentsList(muniNum);
     updateMuniCardCommentBadge(muniNum);
 
-    // Hay un comentario nuevo por leer: el municipio vuelve a estar "pendiente de ver"
-    // y sube de nuevo a la cima de la lista.
-    unmarkMuniCommentsVisto(muniNum);
+    // El comentario nuevo es posterior a lo ya visto: el municipio vuelve a estar
+    // "pendiente de ver" y sube de nuevo a la cima de la lista.
     applyFilters();
 
     if (typeof window !== 'undefined' && window.firebaseFirestore) {
