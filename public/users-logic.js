@@ -65,7 +65,7 @@ function setAllData(data) {
 var FORTA_COMMENT_RULES = {
     puede_comentar_sin_revision: ['admin', 'presidenta', 'presidente', 'capturista'],
     puede_comentar_con_revision: ['coordinador', 'coordinador_g20'],
-    no_puede_comentar: ['consulta'],
+    no_puede_comentar: ['consulta', 'consulta_g20'],
     puede_moderar: ['admin'],
     puede_aprobar: ['admin']
 };
