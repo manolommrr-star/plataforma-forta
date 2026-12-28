@@ -113,43 +113,64 @@ function initData(data) {
         applyFilters();
 }
 
-// Alcance por coordinador (normalizado): zona + municipios compartidos.
-//   zona  -> municipios propios (coordinador_zona en data/municipios.json)
-//   extra -> municipios_adicionales de data/usuarios.json (acceso compartido;
-//            compartir NO cambia el coordinador_zona del municipio)
+// Alcance de cada coordinador: { nombre: Set de numeros de municipio }.
+// Se calcula de los propios municipios, no de listas guardadas en el usuario:
+//   coordinador_g20 -> los que tienen prioridad "g20"
+//   Mejía           -> lista fija MUNICIPIOS_MEJIA
+//   coordinador     -> aquellos donde aparece como coordinador_zona
 var coordinatorScopeMap = {};
 var coordinatorNames = [];
+var fortaSinMunicipios = false; // coordinador sin ningún municipio en su alcance
+
+var MUNICIPIOS_MEJIA = [
+    'Huatusco', 'Alpatláhuac', 'Calcahualco', 'Chocamán', 'Comapa',
+    'Coscomatepec', 'Ixhuatlán del Café', 'Sochiapa', 'Tenampa', 'Tepatlaxco',
+    'Tlacotepec de Mejía', 'Tomatlán', 'Totutla', 'Zentla'
+];
+
+// Para comparar nombres sin importar acentos, mayúsculas ni espacios de más.
+function claveNombre(s) {
+    return normText(s == null ? '' : s).trim().replace(/\s+/g, ' ');
+}
+
+// Numeros de municipio de un coordinador; null si el rol no limita municipios.
+function alcanceCoordinador(user, munis) {
+    var rol = claveNombre(user && user.rol);
+    if (rol !== 'coordinador' && rol !== 'coordinador_g20') return null;
+    var nombre = claveNombre(user.nombre || user.usuario);
+    var incluye;
+    if (rol === 'coordinador_g20') {
+        incluye = function(m) { return claveNombre(m.prioridad) === 'g20'; };
+    } else if (nombre.split(' ').indexOf('mejia') >= 0) {
+        var claves = MUNICIPIOS_MEJIA.map(claveNombre);
+        incluye = function(m) { return claves.indexOf(claveNombre(m.municipio)) >= 0; };
+    } else {
+        incluye = function(m) { return claveNombre(m.coordinador_zona) === nombre; };
+    }
+    return munis.filter(incluye).map(function(m) { return m['numero de municipio']; });
+}
 
 function buildCoordinatorScopeMap(data) {
     coordinatorScopeMap = {};
     coordinatorNames = [];
     ((data && data.usuarios) || []).forEach(function(u) {
-        if (u.rol !== 'coordinador' && u.rol !== 'coordinador_g20') return;
+        var alcance = alcanceCoordinador(u, allData);
+        if (!alcance) return;
         var name = nameCase(u.nombre || u.usuario);
-        var zona = new Set();
-        var extra = new Set();
-        (u.municipios || []).forEach(function(n) { zona.add(n); });
-        (u.municipios_adicionales || []).forEach(function(n) { extra.add(n); });
-        var todos = new Set(zona);
-        extra.forEach(function(n) { todos.add(n); });
-        coordinatorScopeMap[name] = { zona: zona, extra: extra, todos: todos };
+        coordinatorScopeMap[name] = new Set(alcance);
         coordinatorNames.push(name);
     });
 }
 
-// Devuelve true si el municipio pertenece al alcance (zona + compartidos)
-// de ALGUNO de los coordinadores seleccionados.
+// Devuelve true si el municipio pertenece al alcance de ALGUNO de los
+// coordinadores seleccionados (o es de su zona, si no tiene usuario).
 function municipioEnCoordinadoresSeleccionados(m, seleccionados) {
     var num = m['numero de municipio'];
     var zona = nameCase(m.coordinador_zona);
-    var coincide = false;
-    seleccionados.forEach(function(cn) {
-        if (coincide) return;
-        if (zona && zona === cn) { coincide = true; return; }
+    return Array.from(seleccionados).some(function(cn) {
         var sc = coordinatorScopeMap[cn];
-        if (sc && sc.todos.has(num)) coincide = true;
+        return sc ? sc.has(num) : (!!zona && zona === cn);
     });
-    return coincide;
 }
 
 async function loadData() {
@@ -214,7 +235,14 @@ async function loadData() {
         }
     });
 
-    if (Array.isArray(fortaScope) && fortaScope.length) {
+    var sess = (typeof fortaGetSession === 'function') ? fortaGetSession() : null;
+    var alcance = alcanceCoordinador(sess, munisData);
+    var esCoord = alcance !== null;
+    if (esCoord) fortaScope = alcance;
+    // Un coordinador sin municipios a su cargo no ve ninguno (nunca todos).
+    fortaSinMunicipios = esCoord && !alcance.length;
+
+    if (Array.isArray(fortaScope) && (fortaScope.length || esCoord)) {
         var permitidos = {};
         fortaScope.forEach(function(n) { permitidos[n] = true; permitidos[String(n)] = true; });
         munisData = munisData.filter(function(m) { return permitidos[m['numero de municipio']]; });
@@ -263,9 +291,8 @@ async function loadData() {
 
 // Lista de coordinadores que se ofrecen en el filtro: los que aparecen como
 // coordinador_zona de algún municipio visible + los coordinadores usuarios que
-// tienen municipios visibles en su alcance (zona + compartidos). Así un
-// coordinador con municipios COMPARTIDOS (p.ej. Carlos Mejía, que comparte 5
-// municipios de la zona de Miguel Ochoa) también aparece y puede filtrarse.
+// tienen municipios visibles en su alcance. Así un coordinador cuyos municipios
+// figuran a nombre de otro (p.ej. Mejía) también aparece y puede filtrarse.
 function coordinadoresFiltrables() {
     var visibles = {};
     allData.forEach(function(m) {
@@ -274,7 +301,7 @@ function coordinadoresFiltrables() {
         if (zona) visibles[zona] = true;
         coordinatorNames.forEach(function(cn) {
             var sc = coordinatorScopeMap[cn];
-            if (sc && sc.todos.has(num)) visibles[cn] = true;
+            if (sc && sc.has(num)) visibles[cn] = true;
         });
     });
     return Object.keys(visibles).sort();
@@ -828,7 +855,9 @@ function renderList() {
     });
 
     if (data.length === 0) {
-        listEl.innerHTML = '<div class="list-empty">No se encontraron municipios con los criterios seleccionados.</div>';
+        listEl.innerHTML = '<div class="list-empty">' + (fortaSinMunicipios
+            ? 'Tu cuenta no tiene municipios asignados. Contacta al administrador.'
+            : 'No se encontraron municipios con los criterios seleccionados.') + '</div>';
         loadBtn.style.display = 'none';
     } else {
         data.slice(0, visibleCount).forEach(function(m) {

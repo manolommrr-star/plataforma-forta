@@ -5,8 +5,11 @@
      admin        todo (ver + exportar + gestionar)
      capturista   ver + exportar
      consulta     solo ver (sin exportar)
-     coordinador  solo SUS municipios + exportar directo a Excel
+     coordinador  solo los municipios donde es coordinador_zona
+                  (excepción: Mejía, lista fija) + exportar directo a Excel
                   (su boton de filtros se convierte en exportar)
+     coordinador_g20  igual que coordinador, pero sus municipios son los que
+                  tienen prioridad "g20"
    ========================================================================== */
 'use strict';
 
@@ -31,7 +34,8 @@ function fortaLogout() {
 }
 
 function fortaIsCoordinador(session) {
-    return !!session && (session.rol === 'coordinador' || session.rol === 'coordinador_g20');
+    var r = String((session && session.rol) || '').toLowerCase().trim();
+    return r === 'coordinador' || r === 'coordinador_g20';
 }
 
 function fortaCanExport(rol) {
