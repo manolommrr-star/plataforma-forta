@@ -120,6 +120,20 @@ function initData(data) {
 var coordinatorScopeMap = {};
 var coordinatorNames = [];
 
+// Rol coordinador_g20: su alcance son los municipios con prioridad "g20"
+// (municipios_info), no una lista guardada en el usuario.
+var fortaSinMunicipios = false; // coordinador sin ningún municipio en su alcance
+
+function esRolG20(rol) {
+    return String(rol || '').toLowerCase().trim() === 'coordinador_g20';
+}
+
+function numerosMunicipiosG20(munis) {
+    return munis.filter(function(m) {
+        return String(m.prioridad || '').toLowerCase().trim() === 'g20';
+    }).map(function(m) { return m['numero de municipio']; });
+}
+
 function buildCoordinatorScopeMap(data) {
     coordinatorScopeMap = {};
     coordinatorNames = [];
@@ -128,8 +142,12 @@ function buildCoordinatorScopeMap(data) {
         var name = nameCase(u.nombre || u.usuario);
         var zona = new Set();
         var extra = new Set();
-        (u.municipios || []).forEach(function(n) { zona.add(n); });
-        (u.municipios_adicionales || []).forEach(function(n) { extra.add(n); });
+        if (esRolG20(u.rol)) {
+            numerosMunicipiosG20(allData).forEach(function(n) { zona.add(n); });
+        } else {
+            (u.municipios || []).forEach(function(n) { zona.add(n); });
+            (u.municipios_adicionales || []).forEach(function(n) { extra.add(n); });
+        }
         var todos = new Set(zona);
         extra.forEach(function(n) { todos.add(n); });
         coordinatorScopeMap[name] = { zona: zona, extra: extra, todos: todos };
@@ -214,7 +232,15 @@ async function loadData() {
         }
     });
 
-    if (Array.isArray(fortaScope) && fortaScope.length) {
+    var sess = (typeof fortaGetSession === 'function') ? fortaGetSession() : null;
+    if (sess && esRolG20(sess.rol)) fortaScope = numerosMunicipiosG20(munisData);
+
+    // Un coordinador sin municipios asignados no ve ninguno (nunca todos).
+    var esCoord = (typeof fortaIsCoordinador === 'function') && fortaIsCoordinador(sess);
+    if (esCoord && !Array.isArray(fortaScope)) fortaScope = [];
+    fortaSinMunicipios = esCoord && !fortaScope.length;
+
+    if (Array.isArray(fortaScope) && (fortaScope.length || esCoord)) {
         var permitidos = {};
         fortaScope.forEach(function(n) { permitidos[n] = true; permitidos[String(n)] = true; });
         munisData = munisData.filter(function(m) { return permitidos[m['numero de municipio']]; });
@@ -828,7 +854,9 @@ function renderList() {
     });
 
     if (data.length === 0) {
-        listEl.innerHTML = '<div class="list-empty">No se encontraron municipios con los criterios seleccionados.</div>';
+        listEl.innerHTML = '<div class="list-empty">' + (fortaSinMunicipios
+            ? 'Tu cuenta no tiene municipios asignados. Contacta al administrador.'
+            : 'No se encontraron municipios con los criterios seleccionados.') + '</div>';
         loadBtn.style.display = 'none';
     } else {
         data.slice(0, visibleCount).forEach(function(m) {
