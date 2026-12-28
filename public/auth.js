@@ -5,7 +5,8 @@
      admin        todo (ver + exportar + gestionar)
      capturista   ver + exportar
      consulta     solo ver (sin exportar)
-     coordinador  solo SUS municipios + exportar directo a Excel
+     coordinador  solo los municipios donde es coordinador_zona
+                  (excepción: Mejía, lista fija) + exportar directo a Excel
                   (su boton de filtros se convierte en exportar)
      coordinador_g20  igual que coordinador, pero sus municipios son los que
                   tienen prioridad "g20"
