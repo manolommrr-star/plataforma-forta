@@ -115,12 +115,12 @@ function initData(data) {
 
 // Alcance de cada coordinador: { nombre: Set de numeros de municipio }.
 // Se calcula de los propios municipios, no de listas guardadas en el usuario:
-//   coordinador_g20 -> los que tienen prioridad "g20"
+//   coordinador_g20, consulta_g20 -> los que tienen prioridad "g20"
 //   Mejía           -> lista fija MUNICIPIOS_MEJIA
 //   coordinador     -> aquellos donde aparece como coordinador_zona
 var coordinatorScopeMap = {};
 var coordinatorNames = [];
-var fortaSinMunicipios = false; // coordinador sin ningún municipio en su alcance
+var fortaSinMunicipios = false; // rol limitado sin ningún municipio en su alcance
 
 var MUNICIPIOS_MEJIA = [
     'Huatusco', 'Alpatláhuac', 'Calcahualco', 'Chocamán', 'Comapa',
@@ -133,13 +133,14 @@ function claveNombre(s) {
     return normText(s == null ? '' : s).trim().replace(/\s+/g, ' ');
 }
 
-// Numeros de municipio de un coordinador; null si el rol no limita municipios.
-function alcanceCoordinador(user, munis) {
+// Numeros de municipio que puede ver un usuario; null si su rol no los limita.
+function alcanceUsuario(user, munis) {
     var rol = claveNombre(user && user.rol);
-    if (rol !== 'coordinador' && rol !== 'coordinador_g20') return null;
+    var esG20 = rol === 'coordinador_g20' || rol === 'consulta_g20';
+    if (rol !== 'coordinador' && !esG20) return null;
     var nombre = claveNombre(user.nombre || user.usuario);
     var incluye;
-    if (rol === 'coordinador_g20') {
+    if (esG20) {
         incluye = function(m) { return claveNombre(m.prioridad) === 'g20'; };
     } else if (nombre.split(' ').indexOf('mejia') >= 0) {
         var claves = MUNICIPIOS_MEJIA.map(claveNombre);
@@ -154,8 +155,8 @@ function buildCoordinatorScopeMap(data) {
     coordinatorScopeMap = {};
     coordinatorNames = [];
     ((data && data.usuarios) || []).forEach(function(u) {
-        var alcance = alcanceCoordinador(u, allData);
-        if (!alcance) return;
+        if (!fortaIsCoordinador(u)) return;
+        var alcance = alcanceUsuario(u, allData);
         var name = nameCase(u.nombre || u.usuario);
         coordinatorScopeMap[name] = new Set(alcance);
         coordinatorNames.push(name);
@@ -236,13 +237,13 @@ async function loadData() {
     });
 
     var sess = (typeof fortaGetSession === 'function') ? fortaGetSession() : null;
-    var alcance = alcanceCoordinador(sess, munisData);
-    var esCoord = alcance !== null;
-    if (esCoord) fortaScope = alcance;
-    // Un coordinador sin municipios a su cargo no ve ninguno (nunca todos).
-    fortaSinMunicipios = esCoord && !alcance.length;
+    var alcance = alcanceUsuario(sess, munisData);
+    var limitado = alcance !== null;
+    if (limitado) fortaScope = alcance;
+    // Si su rol limita municipios y no le toca ninguno, no ve ninguno (nunca todos).
+    fortaSinMunicipios = limitado && !alcance.length;
 
-    if (Array.isArray(fortaScope) && (fortaScope.length || esCoord)) {
+    if (Array.isArray(fortaScope) && (fortaScope.length || limitado)) {
         var permitidos = {};
         fortaScope.forEach(function(n) { permitidos[n] = true; permitidos[String(n)] = true; });
         munisData = munisData.filter(function(m) { return permitidos[m['numero de municipio']]; });
@@ -1101,7 +1102,7 @@ function openDetail(id, municipioObj, autoOpenComments) {
             + '<button type="button" class="comment-send-btn" onclick="addComment(' + muniNum + ')" title="Enviar comentario"><i data-lucide="send"></i></button>'
             + '</div>';
     } else {
-        var noticeText = (userRol === 'consulta')
+        var noticeText = (userRol === 'consulta' || userRol === 'consulta_g20')
             ? 'Tu perfil de Consulta tiene acceso de solo lectura para los comentarios.'
             : 'Este municipio no está asignado a tu zona de trabajo para publicar notas.';
         commentInputBlockHtml = '<div class="comment-permission-notice"><i data-lucide="shield-alert"></i><span>' + escapeHtml(noticeText) + '</span></div>';
